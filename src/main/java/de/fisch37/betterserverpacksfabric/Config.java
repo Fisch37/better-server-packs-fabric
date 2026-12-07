@@ -2,11 +2,11 @@ package de.fisch37.betterserverpacksfabric;
 
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.serialization.DynamicOps;
 import de.fisch37.betterserverpacksfabric.config_serializers.MaybeInstant;
 import de.maxhenkel.configbuilder.ConfigBuilder;
 import de.maxhenkel.configbuilder.entry.ConfigEntry;
-import net.minecraft.commands.arguments.ComponentArgument;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.SnbtGrammar;
@@ -14,6 +14,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.util.parsing.packrat.commands.CommandArgumentParser;
+import net.minecraft.util.parsing.packrat.commands.CommandParserState;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -64,14 +65,18 @@ public class Config {
     }
 
     private static final DynamicOps<Tag> OPS = NbtOps.INSTANCE;
-    private static final CommandArgumentParser<Tag> PARSER = SnbtGrammar.createParser(OPS);
+    private static final CommandArgumentParser<CommandParserState, Tag> PARSER = SnbtGrammar.createParser(OPS);
+    private static final DynamicCommandExceptionType ERROR_INVALID_COMPONENT = new DynamicCommandExceptionType(
+            message -> Component.literal("Invalid SNBT ").append(message.toString())
+    );
 
-    private static Component textFromSnbt(String snbt, @Nullable HolderLookup.Provider registries)
+    private static Component textFromSnbt(String snbt, @NotNull HolderLookup.Provider registries)
             throws CommandSyntaxException {
         final var reader = new StringReader(snbt);
-        var ops = registries == null ? OPS : registries.createSerializationContext(OPS);
-        return PARSER.withCodec(ops, PARSER, ComponentSerialization.CODEC, ComponentArgument.ERROR_INVALID_COMPONENT)
-                .parseForCommands(reader);
+        var ops = registries.createSerializationContext(OPS);
+        final var registryAwareState = new CommandArgumentParser.RegistryAwareState.Simple(reader, registries);
+        return CommandArgumentParser.withCodec(ops, PARSER, ComponentSerialization.CODEC, ERROR_INVALID_COMPONENT)
+                .parseForCommands(registryAwareState);
     }
 
     private static String textToSnbt(Component text, HolderLookup.Provider registries)

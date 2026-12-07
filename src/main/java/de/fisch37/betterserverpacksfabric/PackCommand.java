@@ -1,7 +1,5 @@
 package de.fisch37.betterserverpacksfabric;
 
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -9,11 +7,12 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import de.fisch37.betterserverpacksfabric.config_serializers.MaybeInstant;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
-import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.ComponentArgument;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -24,7 +23,8 @@ import java.net.URL;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static com.mojang.brigadier.arguments.StringArgumentType.string;
+import static net.minecraft.commands.arguments.StringArgument.string;
+import static net.minecraft.commands.CommandPermissionLevels.LEVEL_ADMINS;
 import static net.minecraft.commands.Commands.*;
 
 public class PackCommand {
@@ -36,7 +36,7 @@ public class PackCommand {
             Component.translatableWithFallback("bsp.commands.exc.invalid_uri", "The pack URI is malformed. You can try fixing this in the config or just use /pack set <url> again")
     );
 
-    private static LiteralArgumentBuilder<CommandSourceStack> makeCommand(CommandBuildContext registryAccess) {
+    private static LiteralArgumentBuilder<CommandSourceStack> makeCommand() {
         return literal("pack")
                 .requires(Commands.hasPermission(LEVEL_ADMINS))
                 .then(literal("set")
@@ -64,12 +64,12 @@ public class PackCommand {
                 )
                 .then(literal("required")
                         .executes(PackCommand::getRequired)
-                        .then(argument("required", BoolArgumentType.bool())
+                        .then(argument("required", BooleanArgument.bool())
                                 .executes(PackCommand::setRequired)
                         )
                 ).then(literal("prompt")
                         .executes(PackCommand::showPrompt)
-                        .then(argument("prompt", ComponentArgument.textComponent(registryAccess))
+                        .then(argument("prompt", ComponentArgument.textComponent())
                                 .executes(PackCommand::setPrompt)
                         )
                         .then(literal("clear")
@@ -81,8 +81,8 @@ public class PackCommand {
 
     public static void register() {
         CommandRegistrationCallback.EVENT.register(
-                (dispatcher, registryAccess, environment) -> {
-                    dispatcher.register(makeCommand(registryAccess));
+                (dispatcher, _, _) -> {
+                    dispatcher.register(makeCommand());
                 }
         );
     }
@@ -147,7 +147,7 @@ public class PackCommand {
         );
 
         CommandSourceStack source = context.getSource();
-        String url = StringArgumentType.getString(context, "url");
+        String url = StringArgument.getString(context, "url");
         URL parsedUrl;
 
         try { parsedUrl = new URI(url).toURL(); }
@@ -199,7 +199,7 @@ public class PackCommand {
     private static int setRequired(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
 
-        Boolean required = BoolArgumentType.getBool(context, "required");
+        Boolean required = BooleanArgument.getBool(context, "required");
         Main.config.required.set(required).save();
 
         source.sendSuccess( () -> MSG_PREFIX.copy()
@@ -211,7 +211,7 @@ public class PackCommand {
     }
 
     private static int showPrompt(CommandContext<CommandSourceStack> context) {
-        final Optional<Component> prompt = Main.config.getPrompt(context.getSource().registryAccess());
+        final Optional<Component> prompt = Main.config.getPrompt(context.getSource().holderLookups());
         context.getSource().sendSuccess(
                 () -> prompt.map(
                         text -> MSG_PREFIX.copy()
@@ -228,7 +228,7 @@ public class PackCommand {
 
     private static int setPrompt(CommandContext<CommandSourceStack> context) {
         final Component prompt = ComponentArgument.getRawComponent(context, "prompt");
-        Main.config.setPrompt(prompt, context.getSource().registryAccess())
+        Main.config.setPrompt(prompt, context.getSource().holderLookups())
                 .save();
         context.getSource().sendSuccess(
                 () -> MSG_PREFIX.copy()
@@ -260,7 +260,7 @@ public class PackCommand {
             throw INVALID_URI_EXCEPTION.create();
         }
         boolean required = Main.config.required.get();
-        Optional<Component> prompt = Main.config.getPrompt(context.getSource().registryAccess());
+        Optional<Component> prompt = Main.config.getPrompt(context.getSource().holderLookups());
         if (!url.isEmpty()) {
             context.getSource().sendSuccess(() ->
                             MSG_PREFIX.copy()
