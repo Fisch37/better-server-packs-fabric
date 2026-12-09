@@ -9,10 +9,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.BooleanArgument;
-import net.minecraft.commands.arguments.ComponentArgument;
-import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.arguments.*;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -22,8 +19,8 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
-import static net.minecraft.commands.arguments.StringArgument.string;
 import static net.minecraft.commands.CommandPermissionLevels.LEVEL_ADMINS;
 import static net.minecraft.commands.Commands.*;
 
@@ -35,13 +32,22 @@ public class PackCommand {
     private static final SimpleCommandExceptionType INVALID_URI_EXCEPTION = new SimpleCommandExceptionType(
             Component.translatableWithFallback("bsp.commands.exc.invalid_uri", "The pack URI is malformed. You can try fixing this in the config or just use /pack set <url> again")
     );
+    // see https://www.rfc-editor.org/info/rfc3986/#page-50 (modified to allow start and end with ")
+    private static final Pattern URI_PATTERN = Pattern.compile("\"?(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\\?([^#]*))?(#(.*))?\"?");
+    private static final PatternStringArgument URI_ARGUMENT = new PatternStringArgument(
+            URI_PATTERN,
+            Optional.of(Component.translatableWithFallback(
+                    "bsp.command.exc.invalid_uri_argument",
+                    "String argument is not a valid URI"
+            ))
+    );
 
     private static LiteralArgumentBuilder<CommandSourceStack> makeCommand() {
         return literal("pack")
                 .requires(Commands.hasPermission(LEVEL_ADMINS))
                 .then(literal("set")
                         .executes(PackCommand::disablePack)
-                        .then(argument("url", string())
+                        .then(argument("url", URI_ARGUMENT.toBrigadier())
                                 .executes(context -> PackCommand.setPack(context, false))
                                 .then(literal("push")
                                         .executes(context -> PackCommand.setPack(context, true))
@@ -147,7 +153,11 @@ public class PackCommand {
         );
 
         CommandSourceStack source = context.getSource();
+        // Using StringArgument on a ParserStringArgument is sketchy, but should work out fine
         String url = StringArgument.getString(context, "url");
+        if (url.startsWith("\"") && url.endsWith("\"")) {
+            url = url.substring(1, url.length() - 1);
+        }
         URL parsedUrl;
 
         try { parsedUrl = new URI(url).toURL(); }
