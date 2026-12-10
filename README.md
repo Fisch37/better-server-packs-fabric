@@ -20,7 +20,7 @@ to update the server resourcepack or push an update out to every user.
 - `/pack set [<url>] [push]`
   - This command updates the server resourcepack's URL
     and hash.
-    Before 26.4, the URL will need to be in a quoted-string.
+    The URL will need to be in a quoted-string.
     If you add the optional `push` argument, all online
     players will receive a resourcepack update.
 - `/pack reload [push]`
